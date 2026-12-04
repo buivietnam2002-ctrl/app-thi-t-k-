@@ -1,0 +1,8 @@
+HUONG DAN BIEN DICH FILE APK TREN GITHUB (MIEN PHI):
+1. Giai nen file CAD_2D_NB_GitHub_APK.zip nay.
+2. Tao mot Repository moi tren GitHub (https://github.com/new).
+3. Tai toan bo cac file ben trong thu muc da giai nen len Repository do
+   (bao gom ca thu muc an .github/workflows/build-apk.yml).
+4. Vao tab "Actions" tren Repository GitHub -> cho khoang 2-3 phut de he thong tu dong bien dich.
+5. Khi thay dau tich xanh hoan thanh, bam vao lan chay do -> cuon xuong muc "Artifacts"
+   va bam tai "CAD-2D-NB-APK" de nhan file app-debug.apk cai dat cho Android.

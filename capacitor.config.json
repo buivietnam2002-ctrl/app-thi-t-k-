@@ -1,0 +1,8 @@
+{
+  "appId": "com.cad2dnb.app",
+  "appName": "CAD 2D NB",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
