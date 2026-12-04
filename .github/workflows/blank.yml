@@ -15,9 +15,10 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
-      - uses: android-actions/setup-android@v3
       - run: npm install
       - run: |
+          mkdir -p www
+          cp index.html www/index.html
           npx cap add android
           npx cap sync android
       - working-directory: android
