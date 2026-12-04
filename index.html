@@ -252,9 +252,10 @@
       <!-- iOS Segmented Tabs -->
       <div class="px-5 pt-3 pb-2 border-b border-white/10">
         <div class="flex items-center gap-1 bg-slate-950/70 p-1 rounded-2xl border border-white/10">
-          <button type="button" data-settings-tab="shortcuts" class="settings-tab-btn flex-1 py-1.5 px-3 rounded-xl text-xs font-semibold bg-sky-500 text-white ios-btn">Phím tắt &amp; Chuột</button>
-          <button type="button" data-settings-tab="gestures" class="settings-tab-btn flex-1 py-1.5 px-3 rounded-xl text-xs font-semibold text-slate-300 hover:text-white ios-btn">Cử chỉ Cảm ứng</button>
-          <button type="button" id="tabBtnAdminAccounts" data-settings-tab="accounts" class="settings-tab-btn hidden flex-1 py-1.5 px-3 rounded-xl text-xs font-semibold text-slate-300 hover:text-white ios-btn">Tài khoản (Admin)</button>
+          <button type="button" data-settings-tab="shortcuts" class="settings-tab-btn flex-1 py-1.5 px-2.5 rounded-xl text-xs font-semibold bg-sky-500 text-white ios-btn">Phím tắt</button>
+          <button type="button" data-settings-tab="gestures" class="settings-tab-btn flex-1 py-1.5 px-2.5 rounded-xl text-xs font-semibold text-slate-300 hover:text-white ios-btn">Cử chỉ</button>
+          <button type="button" data-settings-tab="drive" class="settings-tab-btn flex-1 py-1.5 px-2.5 rounded-xl text-xs font-semibold text-slate-300 hover:text-white ios-btn">Google Drive</button>
+          <button type="button" id="tabBtnAdminAccounts" data-settings-tab="accounts" class="settings-tab-btn hidden flex-1 py-1.5 px-2.5 rounded-xl text-xs font-semibold text-slate-300 hover:text-white ios-btn">Tài khoản</button>
         </div>
       </div>
 
@@ -330,6 +331,42 @@
                 <span id="lblPinchSpeed" class="text-xs font-mono text-sky-300 w-9 text-right">1.0x</span>
               </div>
             </div>
+          </div>
+        </div>
+
+        <!-- TAB 4: GOOGLE DRIVE SYNC -->
+        <div id="settingsTabDrive" class="hidden space-y-4">
+          <div class="ios-card p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="text-xs font-semibold text-sky-300">Đồng bộ Google Drive tự động khi có mạng</div>
+              <span id="driveSyncStateBadge" class="px-2.5 py-0.5 rounded-full bg-white/10 text-[10px] font-semibold text-slate-200">Chưa kết nối</span>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-300 mb-1">Link Google Apps Script Web App (của Google Drive bạn)</label>
+              <input id="driveSyncUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full bg-slate-950/80 border border-white/15 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-400">
+            </div>
+            <label class="flex items-center justify-between gap-3 cursor-pointer text-xs">
+              <span class="text-slate-200">Tự động đồng bộ lên Google Drive khi có mạng</span>
+              <input id="driveAutoSync" type="checkbox" checked class="rounded border-white/25 bg-slate-950 text-sky-500">
+            </label>
+            <div class="flex flex-wrap gap-2 pt-1">
+              <button type="button" id="btnDrivePushNow" class="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-xs font-semibold text-white ios-btn">Đẩy lên Drive ngay</button>
+              <button type="button" id="btnDrivePullNow" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white ios-btn">Tải từ Drive về</button>
+              <button type="button" id="btnExportBackupJson" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium text-white ios-btn">Xuất file .JSON</button>
+              <label class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium text-white ios-btn cursor-pointer">
+                <span>Nhập file .JSON</span>
+                <input id="inpImportBackupJson" type="file" accept=".json,application/json" class="hidden">
+              </label>
+            </div>
+          </div>
+          <div class="ios-card p-4 space-y-2 text-[11px] text-slate-300">
+            <div class="flex items-center justify-between">
+              <span class="font-semibold text-white">Cách tạo link đồng bộ Google Drive (miễn phí 1 phút):</span>
+              <button type="button" id="btnCopyDriveScript" class="px-2.5 py-1 rounded-lg bg-sky-500/20 border border-sky-400/40 text-sky-300 font-semibold ios-btn">Copy mã Script</button>
+            </div>
+            <p>1. Mở <strong>script.google.com</strong> → Dự án mới → dán mã vừa copy.</p>
+            <p>2. Bấm <strong>Triển khai (Deploy) → Tệp triển khai mới → Ứng dụng web</strong> (Ai có quyền truy cập: <strong>Bất kỳ ai</strong>).</p>
+            <p>3. Copy đường link <code>.../exec</code> dán vào ô phía trên và bấm <strong>Lưu cài đặt</strong>.</p>
           </div>
         </div>
 
@@ -1531,6 +1568,7 @@
 
   // ==================== HISTORY (UNDO/REDO) ====================
   function saveSnapshot() {
+    invalidateSnapCache();
     state.history.push(JSON.stringify(state.entities));
     if (state.history.length > 50) state.history.shift();
     state.redoStack = [];
@@ -1820,13 +1858,19 @@
     return out;
   }
 
+  let _snapAutoDimCache = { key: '', dims: [] };
+  function invalidateSnapCache() { _snapAutoDimCache.key = ''; }
   function findSnap(wx, wy) {
     if (!state.osnap) return null;
     const tolWorld = 14 / state.cam.scale;
     let best = null;
     let bestDist = tolWorld;
-    const dxfPlanCabs = state.entities.filter(e => e.type === 'cabinet' && e.y > 0);
-    const dxfAutoDims = computeCabinetAutoCutdims(dxfPlanCabs, lastProjectedElevCabs);
+    const cacheKey = `${(state.entities || []).length}_${(lastProjectedElevCabs || []).length}_${(state.history || state.undoStack || []).length}_${!!state.showCarcassOnly}`;
+    if (_snapAutoDimCache.key !== cacheKey) {
+      const dxfPlanCabs = state.entities.filter(e => e.type === 'cabinet' && e.y > 0);
+      _snapAutoDimCache = { key: cacheKey, dims: computeCabinetAutoCutdims(dxfPlanCabs, lastProjectedElevCabs) };
+    }
+    const dxfAutoDims = _snapAutoDimCache.dims;
     for (const ent of [...state.entities, ...dxfAutoDims]) {
       const verts = getEntityVertices(ent);
       for (const v of verts) {
@@ -4081,10 +4125,16 @@
 
   canvas.addEventListener('pointerdown', (e) => {
     canvas.focus();
-    canvas.setPointerCapture(e.pointerId);
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
     const rect = canvas.getBoundingClientRect();
     const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
-    activePointers.set(e.pointerId, { x: sx, y: sy });
+    const nowMs = Date.now();
+    for (const [pid, pinfo] of activePointers.entries()) {
+      if ((pinfo.t && nowMs - pinfo.t > 6000) || (e.pointerType === 'mouse' && pid !== e.pointerId)) {
+        activePointers.delete(pid);
+      }
+    }
+    activePointers.set(e.pointerId, { x: sx, y: sy, t: nowMs });
 
     if (!window._cadGest) window._cadGest = { maxPts: 0, startTime: 0, moved: false, lpTimer: null };
     window._cadGest.maxPts = Math.max(window._cadGest.maxPts, activePointers.size);
@@ -4153,7 +4203,7 @@
   canvas.addEventListener('pointermove', (e) => {
     const rect = canvas.getBoundingClientRect();
     const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
-    if (activePointers.has(e.pointerId)) activePointers.set(e.pointerId, { x: sx, y: sy });
+    if (activePointers.has(e.pointerId)) activePointers.set(e.pointerId, { x: sx, y: sy, t: Date.now() });
     if (window._cadGest && dragStartScreen && Math.hypot(sx - dragStartScreen.x, sy - dragStartScreen.y) > 8) {
       window._cadGest.moved = true;
       clearTimeout(window._cadGest.lpTimer);
@@ -4198,9 +4248,30 @@
       return;
     }
 
-    getEffectivePoint(rawW);
-    render();
+    if (state.activeTool !== 'pan' && !(state.activeTool === 'select' && dragMode !== 'drawDrag')) {
+      getEffectivePoint(rawW);
+      render();
+    } else if (state.snapPoint) {
+      state.snapPoint = null;
+      render();
+    }
   });
+
+  function clearPointerState(e) {
+    if (window._cadGest) clearTimeout(window._cadGest.lpTimer);
+    activePointers.delete(e.pointerId);
+    try { if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+    if (activePointers.size < 2) { lastPinchDist = null; lastPinchMid = null; }
+    if (activePointers.size === 0) {
+      dragMode = null;
+      dragStartScreen = null;
+      state.selectBox = null;
+      if (window._cadGest) window._cadGest.maxPts = 0;
+      render();
+    }
+  }
+  canvas.addEventListener('pointercancel', clearPointerState);
+  canvas.addEventListener('lostpointercapture', clearPointerState);
 
   function runGestureAction(act) {
     if (!act || act === 'none') return;
@@ -4661,6 +4732,68 @@
     return dims;
   }
 
+  async function exportFileUniversal(blob, filename, mimeType, successMsg) {
+    // 1) Capacitor Android/iOS APK native filesystem + share sheet
+    const capPlugins = window.Capacitor && window.Capacitor.Plugins;
+    if (capPlugins && capPlugins.Filesystem) {
+      try {
+        const b64 = await new Promise((resolve, reject) => {
+          const r = new FileReader();
+          r.onload = () => resolve(String(r.result || '').split(',')[1] || '');
+          r.onerror = reject;
+          r.readAsDataURL(blob);
+        });
+        let writeRes = null;
+        try {
+          writeRes = await capPlugins.Filesystem.writeFile({
+            path: 'CAD_2D_NB/' + filename,
+            data: b64,
+            directory: 'DOCUMENTS',
+            recursive: true
+          });
+        } catch (_) {
+          writeRes = await capPlugins.Filesystem.writeFile({
+            path: filename,
+            data: b64,
+            directory: 'CACHE',
+            recursive: true
+          });
+        }
+        if (capPlugins.Share && writeRes && writeRes.uri) {
+          await capPlugins.Share.share({
+            title: filename,
+            url: writeRes.uri,
+            dialogTitle: 'Lưu hoặc Chia sẻ ' + filename
+          });
+        }
+        showToast(successMsg + ' (' + filename + ')');
+        return;
+      } catch (err) {
+        console.warn('Capacitor export fallback:', err);
+      }
+    }
+
+    // 2) Mobile Web Share API (iOS Safari / Android Chrome)
+    try {
+      const file = new File([blob], filename, { type: mimeType });
+      if (/Android|iPhone|iPad/i.test(navigator.userAgent) && navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: filename });
+        showToast(successMsg);
+        return;
+      }
+    } catch (_) {}
+
+    // 3) Standard browser download fallback
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 1500);
+    showToast(successMsg);
+  }
+
   // ==================== EXPORT DXF (AC1009 / R12) ====================
   function exportDXF() {
     const lines = [
@@ -4718,13 +4851,8 @@
 
     lines.push('0', 'ENDSEC', '0', 'EOF');
     const blob = new Blob([lines.join('\n')], { type: 'application/dxf' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `KITPRO_BanVe_${Date.now()}.dxf`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast('Đã xuất file DXF (đơn vị mm)');
+    const fname = `CAD2DNB_BanVe_${Date.now()}.dxf`;
+    exportFileUniversal(blob, fname, 'application/dxf', 'Đã xuất file DXF (đơn vị mm)');
   }
 
   // ==================== EXPORT PDF (A4 / A3 + 4-CELL TITLE BLOCK) ====================
@@ -4743,7 +4871,8 @@
 
     const pageW = paper === 'a3' ? 420 : 297;
     const pageH = paper === 'a3' ? 297 : 210;
-    const ppm = paper === 'a3' ? 11 : 14;
+    const isMobileWeb = !!(window.Capacitor || /Android|iPhone|iPad/i.test(navigator.userAgent));
+    const ppm = isMobileWeb ? (paper === 'a3' ? 8 : 11) : (paper === 'a3' ? 11 : 14);
 
     // Collect projected Elevation cabinets & Auto Cutdims
     const planCabs = state.entities.filter(e => e.type === 'cabinet' && e.y > 0);
@@ -4970,9 +5099,10 @@
       doc.addImage(oc.toDataURL('image/png'), 'PNG', 0, 0, pageW, pageH);
     });
 
-    doc.save(`KITPRO_BanVe_${paper.toUpperCase()}.pdf`);
+    const pdfBlob = doc.output('blob');
+    const pdfName = `CAD2DNB_BanVe_${paper.toUpperCase()}_${Date.now()}.pdf`;
     document.getElementById('pdfModal').classList.add('hidden');
-    showToast(`Đã xuất PDF ${pages.length} trang (nét đen kỹ thuật + tự động Cutdim)`);
+    exportFileUniversal(pdfBlob, pdfName, 'application/pdf', `Đã xuất PDF ${pages.length} trang`);
   }
 
   // ==================== UI INITIALIZATION ====================
@@ -7146,6 +7276,7 @@
   function persistSavedProjects(list) {
     try {
       localStorage.setItem(getProjectsStorageKey(), JSON.stringify(list));
+      if (typeof scheduleDriveAutoSync === 'function') scheduleDriveAutoSync();
     } catch (_) {
       showToast('Bộ nhớ trình duyệt đầy, không thể lưu thêm');
     }
@@ -7410,6 +7541,7 @@
     });
     document.getElementById('settingsTabShortcuts').classList.toggle('hidden', tabName !== 'shortcuts');
     document.getElementById('settingsTabGestures').classList.toggle('hidden', tabName !== 'gestures');
+    document.getElementById('settingsTabDrive').classList.toggle('hidden', tabName !== 'drive');
     document.getElementById('settingsTabAccounts').classList.toggle('hidden', tabName !== 'accounts');
   }
 
@@ -7447,6 +7579,9 @@
     document.getElementById('gestPinchSpeed').value = userSettings.gestures.pinchSpeed || 1.0;
     document.getElementById('lblPinchSpeed').textContent = (userSettings.gestures.pinchSpeed || 1.0).toFixed(1) + 'x';
 
+    if (document.getElementById('driveSyncUrl')) document.getElementById('driveSyncUrl').value = localStorage.getItem(DRIVE_URL_KEY) || '';
+    if (document.getElementById('driveAutoSync')) document.getElementById('driveAutoSync').checked = localStorage.getItem(DRIVE_AUTO_KEY) !== '0';
+    updateDriveBadge((localStorage.getItem(DRIVE_URL_KEY) || '').trim() ? (navigator.onLine ? 'Sẵn sàng đồng bộ' : 'Ngoại tuyến') : 'Chưa kết nối');
     if (isAdmin) renderAdminAccountsList();
     switchSettingsTab('shortcuts');
     document.getElementById('settingsModal').classList.remove('hidden');
@@ -7468,7 +7603,134 @@
     });
     showToast('Đã khôi phục phím tắt mặc định');
   });
+  const DRIVE_URL_KEY = 'cad2dnb_drive_sync_url';
+  const DRIVE_AUTO_KEY = 'cad2dnb_drive_auto_sync';
+  const DRIVE_SCRIPT_CODE = `function doGet(){var f=DriveApp.getFilesByName("CAD_2D_NB_Sync.json");return ContentService.createTextOutput(f.hasNext()?f.next().getBlob().getDataAsString():"{}").setMimeType(ContentService.MimeType.JSON);}function doPost(e){var d=e.postData.contents;var f=DriveApp.getFilesByName("CAD_2D_NB_Sync.json");if(f.hasNext()){f.next().setContent(d);}else{DriveApp.createFile("CAD_2D_NB_Sync.json",d,MimeType.PLAIN_TEXT);}return ContentService.createTextOutput("OK");}`;
+  let _driveSyncTimer = null;
+
+  function updateDriveBadge(txt) {
+    const el = document.getElementById('driveSyncStateBadge');
+    if (el) el.textContent = txt;
+  }
+
+  async function pushToGoogleDrive(silent = true) {
+    const url = (localStorage.getItem(DRIVE_URL_KEY) || '').trim();
+    if (!url) { if (!silent) showToast('Chưa nhập link Google Drive Sync'); return; }
+    if (!navigator.onLine) { updateDriveBadge('Ngoại tuyến (chờ mạng)'); if (!silent) showToast('Đang mất mạng, sẽ tự đồng bộ khi có mạng'); return; }
+    updateDriveBadge('Đang đồng bộ...');
+    try {
+      const payload = {
+        updatedAt: Date.now(),
+        account: currentAuthUser ? currentAuthUser.account : ADMIN_ACCOUNT,
+        accounts: loadCustomAccounts(),
+        projects: loadSavedProjects(),
+        settings: userSettings
+      };
+      await fetch(url, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      });
+      updateDriveBadge('Đã đẩy lên Drive (' + new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + ')');
+      if (!silent) showToast('Đã đồng bộ công trình & tài khoản lên Google Drive');
+    } catch (err) {
+      updateDriveBadge('Lỗi kết nối Drive');
+      if (!silent) showToast('Không thể đồng bộ lên Google Drive');
+    }
+  }
+
+  async function pullFromGoogleDrive(silent = false) {
+    const url = (localStorage.getItem(DRIVE_URL_KEY) || '').trim();
+    if (!url) { if (!silent) showToast('Chưa nhập link Google Drive Sync'); return; }
+    if (!navigator.onLine) { if (!silent) showToast('Cần có kết nối mạng để tải từ Google Drive'); return; }
+    updateDriveBadge('Đang tải từ Drive...');
+    try {
+      const res = await fetch(url);
+      const data = await res.json();
+      if (data && Array.isArray(data.accounts)) {
+        const localAccs = loadCustomAccounts();
+        const mergedAccs = [...localAccs];
+        data.accounts.forEach(ra => { if (ra.account && !mergedAccs.some(la => la.account === ra.account)) mergedAccs.push(ra); });
+        persistCustomAccounts(mergedAccs);
+      }
+      if (data && Array.isArray(data.projects)) {
+        const localProjs = loadSavedProjects();
+        const map = new Map();
+        [...localProjs, ...data.projects].forEach(p => {
+          if (!p || !p.id) return;
+          const prev = map.get(p.id);
+          if (!prev || (p.updatedAt || 0) >= (prev.updatedAt || 0)) map.set(p.id, p);
+        });
+        const merged = Array.from(map.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+        persistSavedProjects(merged);
+        renderProjectsDashboard();
+      }
+      updateDriveBadge('Đã tải từ Drive');
+      if (!silent) showToast('Đã tải & gộp dữ liệu từ Google Drive');
+    } catch (_) {
+      updateDriveBadge('Lỗi đọc Drive');
+      if (!silent) showToast('Không thể đọc dữ liệu từ link Drive');
+    }
+  }
+
+  function scheduleDriveAutoSync() {
+    const url = (localStorage.getItem(DRIVE_URL_KEY) || '').trim();
+    const auto = localStorage.getItem(DRIVE_AUTO_KEY) !== '0';
+    if (!url || !auto) return;
+    if (!navigator.onLine) { updateDriveBadge('Ngoại tuyến (chờ mạng)'); return; }
+    clearTimeout(_driveSyncTimer);
+    _driveSyncTimer = setTimeout(() => pushToGoogleDrive(true), 3500);
+  }
+  window.addEventListener('online', () => {
+    const url = (localStorage.getItem(DRIVE_URL_KEY) || '').trim();
+    if (url && localStorage.getItem(DRIVE_AUTO_KEY) !== '0') pushToGoogleDrive(true);
+  });
+
+  document.getElementById('btnCopyDriveScript').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(DRIVE_SCRIPT_CODE); showToast('Đã copy mã Google Apps Script'); }
+    catch (_) { showToast('Không copy tự động được, hãy cấp quyền clipboard'); }
+  });
+  document.getElementById('btnDrivePushNow').addEventListener('click', () => {
+    const u = (document.getElementById('driveSyncUrl').value || '').trim();
+    if (u) localStorage.setItem(DRIVE_URL_KEY, u);
+    pushToGoogleDrive(false);
+  });
+  document.getElementById('btnDrivePullNow').addEventListener('click', () => {
+    const u = (document.getElementById('driveSyncUrl').value || '').trim();
+    if (u) localStorage.setItem(DRIVE_URL_KEY, u);
+    pullFromGoogleDrive(false);
+  });
+  document.getElementById('btnExportBackupJson').addEventListener('click', () => {
+    const payload = {
+      updatedAt: Date.now(),
+      accounts: loadCustomAccounts(),
+      projects: loadSavedProjects(),
+      settings: userSettings
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    exportFileUniversal(blob, `CAD2DNB_Backup_${Date.now()}.json`, 'application/json', 'Đã xuất file sao lưu JSON');
+  });
+  document.getElementById('inpImportBackupJson').addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(String(reader.result || '{}'));
+        if (Array.isArray(data.accounts)) persistCustomAccounts(data.accounts);
+        if (Array.isArray(data.projects)) { persistSavedProjects(data.projects); renderProjectsDashboard(); }
+        showToast('Đã khôi phục dữ liệu từ file JSON');
+      } catch (_) { showToast('File JSON không hợp lệ'); }
+    };
+    reader.readAsText(file);
+  });
+
   document.getElementById('btnSaveSettings').addEventListener('click', () => {
+    const dUrl = (document.getElementById('driveSyncUrl')?.value || '').trim();
+    if (dUrl) localStorage.setItem(DRIVE_URL_KEY, dUrl);
+    else localStorage.removeItem(DRIVE_URL_KEY);
+    localStorage.setItem(DRIVE_AUTO_KEY, document.getElementById('driveAutoSync')?.checked ? '1' : '0');
     document.querySelectorAll('[data-sc-key]').forEach(inp => {
       const val = (inp.value || '').trim();
       if (val) userSettings.shortcuts[inp.dataset.scKey] = val.toLowerCase() === 'space' ? 'Space' : val.toUpperCase();
