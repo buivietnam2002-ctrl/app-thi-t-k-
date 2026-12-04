@@ -1137,7 +1137,7 @@
         </div>
         <div>
           <label class="text-slate-400 block mb-1">Công ty</label>
-          <input id="pdfCompany" type="text" value="KITPRO" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white" />
+          <input id="pdfCompany" type="text" value="CAD 2D NB" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white" />
         </div>
         <div>
           <label class="text-slate-400 block mb-1">Chủ đầu tư</label>
@@ -1149,7 +1149,7 @@
         </div>
         <div>
           <label class="text-slate-400 block mb-1">Thiết kế phụ trách</label>
-          <input id="pdfDesigner" type="text" value="KTS. KITPRO" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white" />
+          <input id="pdfDesigner" type="text" value="KTS. CAD 2D NB" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white" />
         </div>
         <div>
           <label class="text-slate-400 block mb-1">Sales phụ trách</label>
@@ -1160,9 +1160,12 @@
           <input id="pdfAddress" type="text" value="Hà Nội" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white" />
         </div>
       </div>
-      <div class="px-4 py-3 border-t border-slate-800 flex justify-end gap-2">
-        <button id="btnCancelPdfModal" class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-xs">Hủy</button>
-        <button id="btnGeneratePdf" class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center gap-1.5">
+      <div class="px-4 py-3 border-t border-white/10 flex flex-wrap justify-end gap-2">
+        <button id="btnCancelPdfModal" class="px-3 py-1.5 rounded-xl bg-white/10 text-slate-200 text-xs ios-btn">Hủy</button>
+        <button id="btnSharePdfDrive" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 ios-btn">
+          <i data-lucide="share-2" class="w-3.5 h-3.5"></i><span>Chia sẻ / Lên Drive</span>
+        </button>
+        <button id="btnGeneratePdf" class="px-4 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center gap-1.5 ios-btn">
           <i data-lucide="download" class="w-3.5 h-3.5"></i><span>Tạo &amp; Tải PDF</span>
         </button>
       </div>
@@ -4732,51 +4735,86 @@
     return dims;
   }
 
-  async function exportFileUniversal(blob, filename, mimeType, successMsg) {
-    // 1) Capacitor Android/iOS APK native filesystem + share sheet
+  function blobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result || '').split(',')[1] || '');
+      r.onerror = reject;
+      r.readAsDataURL(blob);
+    });
+  }
+
+  async function uploadFileToGoogleDrive(blob, filename, mimeType) {
+    const url = (localStorage.getItem(DRIVE_URL_KEY) || '').trim();
+    if (!url || !navigator.onLine) return false;
+    try {
+      const b64 = await blobToBase64(blob);
+      await fetch(url, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'upload_file', filename, mimeType, base64: b64 })
+      });
+      return true;
+    } catch (_) { return false; }
+  }
+
+  async function exportFileUniversal(blob, filename, mimeType, successMsg, mode = 'download') {
+    if (mode === 'drive') {
+      const url = (localStorage.getItem(DRIVE_URL_KEY) || '').trim();
+      if (url && navigator.onLine) {
+        showToast('Đang tải ' + filename + ' lên Google Drive...');
+        const ok = await uploadFileToGoogleDrive(blob, filename, mimeType);
+        if (ok) {
+          showToast('Đã gửi ' + filename + ' lên Google Drive!');
+          return;
+        }
+      }
+      // If no Drive Script URL configured or offline, fall through to native Share sheet (user can pick Google Drive app!)
+    }
+
+    // 1) Capacitor Android/iOS APK native filesystem (write CACHE first so FileProvider Share always works without storage permission)
     const capPlugins = window.Capacitor && window.Capacitor.Plugins;
     if (capPlugins && capPlugins.Filesystem) {
       try {
-        const b64 = await new Promise((resolve, reject) => {
-          const r = new FileReader();
-          r.onload = () => resolve(String(r.result || '').split(',')[1] || '');
-          r.onerror = reject;
-          r.readAsDataURL(blob);
-        });
+        const b64 = await blobToBase64(blob);
         let writeRes = null;
         try {
-          writeRes = await capPlugins.Filesystem.writeFile({
-            path: 'CAD_2D_NB/' + filename,
-            data: b64,
-            directory: 'DOCUMENTS',
-            recursive: true
-          });
-        } catch (_) {
           writeRes = await capPlugins.Filesystem.writeFile({
             path: filename,
             data: b64,
             directory: 'CACHE',
             recursive: true
           });
+        } catch (_) {
+          writeRes = await capPlugins.Filesystem.writeFile({
+            path: 'CAD_2D_NB/' + filename,
+            data: b64,
+            directory: 'DOCUMENTS',
+            recursive: true
+          });
         }
         if (capPlugins.Share && writeRes && writeRes.uri) {
           await capPlugins.Share.share({
             title: filename,
+            text: 'Bản vẽ từ CAD 2D NB',
             url: writeRes.uri,
-            dialogTitle: 'Lưu hoặc Chia sẻ ' + filename
+            dialogTitle: 'Lưu hoặc Chia sẻ lên Google Drive / Zalo'
           });
+          showToast(successMsg);
+          return;
         }
-        showToast(successMsg + ' (' + filename + ')');
+        showToast(successMsg + ' (Đã lưu: ' + filename + ')');
         return;
       } catch (err) {
         console.warn('Capacitor export fallback:', err);
       }
     }
 
-    // 2) Mobile Web Share API (iOS Safari / Android Chrome)
+    // 2) Mobile Web Share API (iOS Safari / Android Chrome / WebView)
     try {
       const file = new File([blob], filename, { type: mimeType });
-      if (/Android|iPhone|iPad/i.test(navigator.userAgent) && navigator.canShare && navigator.canShare({ files: [file] })) {
+      if ((mode === 'share' || mode === 'drive' || /Android|iPhone|iPad/i.test(navigator.userAgent)) && navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({ files: [file], title: filename });
         showToast(successMsg);
         return;
@@ -4790,7 +4828,7 @@
     a.download = filename;
     document.body.appendChild(a);
     a.click();
-    setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 1500);
+    setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 2000);
     showToast(successMsg);
   }
 
@@ -4856,11 +4894,12 @@
   }
 
   // ==================== EXPORT PDF (A4 / A3 + 4-CELL TITLE BLOCK) ====================
-  function generatePDF() {
+  function generatePDF(exportMode = 'download') {
     if (!window.jspdf || !window.jspdf.jsPDF) {
-      showToast('Thư viện PDF đang tải, vui lòng thử lại sau giây lát');
+      showToast('Thư viện PDF chưa tải xong (cần mạng lần đầu), vui lòng thử lại');
       return;
     }
+    try {
     const paper = document.getElementById('pdfPaperSize').value;
     const company = document.getElementById('pdfCompany').value || 'KITPRO';
     const investor = document.getElementById('pdfInvestor').value || '';
@@ -4872,7 +4911,7 @@
     const pageW = paper === 'a3' ? 420 : 297;
     const pageH = paper === 'a3' ? 297 : 210;
     const isMobileWeb = !!(window.Capacitor || /Android|iPhone|iPad/i.test(navigator.userAgent));
-    const ppm = isMobileWeb ? (paper === 'a3' ? 8 : 11) : (paper === 'a3' ? 11 : 14);
+    const ppm = isMobileWeb ? (paper === 'a3' ? 7 : 9) : (paper === 'a3' ? 11 : 14);
 
     // Collect projected Elevation cabinets & Auto Cutdims
     const planCabs = state.entities.filter(e => e.type === 'cabinet' && e.y > 0);
@@ -5096,13 +5135,22 @@
       }
       state.showCarcassOnly = prevCarcassFlag;
 
-      doc.addImage(oc.toDataURL('image/png'), 'PNG', 0, 0, pageW, pageH);
+      if (isMobileWeb) {
+        doc.addImage(oc.toDataURL('image/jpeg', 0.94), 'JPEG', 0, 0, pageW, pageH);
+      } else {
+        doc.addImage(oc.toDataURL('image/png'), 'PNG', 0, 0, pageW, pageH);
+      }
+      oc.width = 1; oc.height = 1;
     });
 
     const pdfBlob = doc.output('blob');
     const pdfName = `CAD2DNB_BanVe_${paper.toUpperCase()}_${Date.now()}.pdf`;
     document.getElementById('pdfModal').classList.add('hidden');
-    exportFileUniversal(pdfBlob, pdfName, 'application/pdf', `Đã xuất PDF ${pages.length} trang`);
+    exportFileUniversal(pdfBlob, pdfName, 'application/pdf', `Đã xuất PDF ${pages.length} trang`, exportMode);
+    } catch (err) {
+      console.error('generatePDF error:', err);
+      showToast('Lỗi xuất PDF: ' + (err && err.message ? err.message : 'Không đủ bộ nhớ'));
+    }
   }
 
   // ==================== UI INITIALIZATION ====================
@@ -5388,7 +5436,8 @@
   document.getElementById('btnOpenPdfModal').addEventListener('click', () => document.getElementById('pdfModal').classList.remove('hidden'));
   document.getElementById('btnClosePdfModal').addEventListener('click', () => document.getElementById('pdfModal').classList.add('hidden'));
   document.getElementById('btnCancelPdfModal').addEventListener('click', () => document.getElementById('pdfModal').classList.add('hidden'));
-  document.getElementById('btnGeneratePdf').addEventListener('click', generatePDF);
+  document.getElementById('btnGeneratePdf').addEventListener('click', () => generatePDF('download'));
+  document.getElementById('btnSharePdfDrive')?.addEventListener('click', () => generatePDF('drive'));
 
   // Mobile/Tablet Right Drawer
   document.getElementById('btnTogglePanel').addEventListener('click', () => {
@@ -7605,7 +7654,7 @@
   });
   const DRIVE_URL_KEY = 'cad2dnb_drive_sync_url';
   const DRIVE_AUTO_KEY = 'cad2dnb_drive_auto_sync';
-  const DRIVE_SCRIPT_CODE = `function doGet(){var f=DriveApp.getFilesByName("CAD_2D_NB_Sync.json");return ContentService.createTextOutput(f.hasNext()?f.next().getBlob().getDataAsString():"{}").setMimeType(ContentService.MimeType.JSON);}function doPost(e){var d=e.postData.contents;var f=DriveApp.getFilesByName("CAD_2D_NB_Sync.json");if(f.hasNext()){f.next().setContent(d);}else{DriveApp.createFile("CAD_2D_NB_Sync.json",d,MimeType.PLAIN_TEXT);}return ContentService.createTextOutput("OK");}`;
+  const DRIVE_SCRIPT_CODE = `function doGet(){var f=DriveApp.getFilesByName("CAD_2D_NB_Sync.json");return ContentService.createTextOutput(f.hasNext()?f.next().getBlob().getDataAsString():"{}").setMimeType(ContentService.MimeType.JSON);}function doPost(e){var raw=e.postData.contents;try{var obj=JSON.parse(raw);if(obj&&obj.action==="upload_file"&&obj.base64){var bytes=Utilities.base64Decode(obj.base64);var blob=Utilities.newBlob(bytes,obj.mimeType||"application/pdf",obj.filename||"CAD_2D_NB.pdf");DriveApp.createFile(blob);return ContentService.createTextOutput("UPLOADED");}}catch(err){}var f=DriveApp.getFilesByName("CAD_2D_NB_Sync.json");if(f.hasNext()){f.next().setContent(raw);}else{DriveApp.createFile("CAD_2D_NB_Sync.json",raw,MimeType.PLAIN_TEXT);}return ContentService.createTextOutput("OK");}`;
   let _driveSyncTimer = null;
 
   function updateDriveBadge(txt) {
